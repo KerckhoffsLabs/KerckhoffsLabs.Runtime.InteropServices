@@ -29,8 +29,10 @@ a real integer.
   throw `OverflowException` instead of silently truncating.
 - **Blittable** — embed it directly in `[StructLayout(LayoutKind.Sequential)]` structs and let the
   runtime lay them out correctly per-OS.
-- **One target framework** — consumers reference plain `net10.0`. No Windows-specific TFM, no
-  `RuntimeIdentifier`. Validated on both the JIT and NativeAOT.
+- **One target framework, one build** — consumers reference plain `net10.0`. No Windows-specific
+  TFM, no `RuntimeIdentifier`, no per-RID asset: the storage is the BCL's `CULong`, so the width
+  comes from the runtime, and hosts that load the DLL by path (PowerShell modules, plugin
+  `AssemblyLoadContext`s) get it right too. Validated on both the JIT and NativeAOT.
 
 ## Installation
 
@@ -112,21 +114,22 @@ Console.WriteLine(slots);   // 7
 
 ## Supported platforms
 
-| Platform                    | C `unsigned long` | `NativeCULong` storage | Runtime asset                |
-|-----------------------------|-------------------|------------------------|------------------------------|
-| Windows x64 / arm64 (LLP64) | 32-bit            | 32-bit                 | `runtimes/win-*/lib/net10.0` |
-| Windows 32-bit              | 32-bit            | 32-bit                 | `lib/net10.0`                |
-| Unix 32-bit (ILP32)         | 32-bit            | 32-bit                 | `lib/net10.0`                |
-| Unix 64-bit (LP64)          | 64-bit            | 64-bit                 | `lib/net10.0`                |
+| Platform                    | C `unsigned long` | `NativeCULong` storage |
+|-----------------------------|-------------------|------------------------|
+| Windows x64 / arm64 (LLP64) | 32-bit            | 32-bit                 |
+| Windows 32-bit              | 32-bit            | 32-bit                 |
+| Unix 32-bit (ILP32)         | 32-bit            | 32-bit                 |
+| Unix 64-bit (LP64)          | 64-bit            | 64-bit                 |
 
-You reference plain `net10.0`, and the right asset is selected for you at runtime.
+The package ships a single `lib/net10.0` assembly. Its storage is a `CULong`, which the runtime's
+CoreLib defines per OS, so the same assembly has the right width wherever it is loaded.
 
 ## Documentation
 
 - [**API reference**](https://kerckhoffslabs.github.io/KerckhoffsLabs.Runtime.InteropServices/api/) — the full generated surface.
 - [**How the per-platform storage is delivered**](https://kerckhoffslabs.github.io/KerckhoffsLabs.Runtime.InteropServices/platform-storage.html) —
-  how a single-target package ships two builds of one assembly, and what it means that on 64-bit
-  Windows you *compile* against an 8-byte type but *run* against a 4-byte one.
+  how one assembly gets a 4-byte width on Windows and an 8-byte one on 64-bit Unix, and why the
+  package no longer ships per-RID builds.
 
 ## License
 

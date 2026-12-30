@@ -12,38 +12,42 @@ everywhere:
 64-bit Windows is the awkward case: it is LLP64, so a pointer is 8 bytes but `long` is only 4. Every
 other supported target has `unsigned long` equal to pointer width.
 
-## Two builds of one assembly
+## One assembly, with the width from the runtime
 
-A managed value type has a single fixed size per build, so one assembly cannot be 4 bytes on Windows
-x64 and 8 bytes on Unix-LP64. The package targets a single `net10.0` and ships **two builds of the
-same assembly**:
+`NativeCULong`'s only field is the BCL's
+[`CULong`](https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.culong). The runtime
+compiles `CULong` into its CoreLib separately for each OS: as a `uint` on Windows and as an `nuint`
+elsewhere. A struct whose only field is a `CULong` has `CULong`'s size, alignment and layout, so
+`NativeCULong` takes its width from the CoreLib of the process that loads it, and the package needs
+only one build, in `lib/net10.0`.
 
-- `lib/net10.0` — the **`nuint`** build. This is the compile-time reference, and the runtime asset
-  for Unix (LP64) and 32-bit Windows.
-- `runtimes/win-x64/lib/net10.0` and `runtimes/win-arm64/lib/net10.0` — the **`uint`** build, which
-  64-bit Windows resolves at runtime via the RID graph.
+Inside the type, each member whose result depends on the width checks
+`Unsafe.SizeOf<CULong>() == 4` and works on a `uint` or an `nuint` accordingly. The JIT and ILC treat
+that size as a constant, so only one side of each check is compiled into the generated code.
 
-**Consumers just reference `net10.0`** — no Windows-specific target framework, no
-`RuntimeIdentifier`. The correct `unsigned long` width is selected at runtime per OS, and that size
-flows correctly into structs that embed `NativeCULong`. This is validated on both the JIT and
-NativeAOT, on Windows x64 and Linux x64.
+That holds for every way an assembly gets loaded: from an application's `.deps.json`, from a
+self-contained or NativeAOT publish, and from a host that loads the DLL by path into an
+`AssemblyLoadContext` with no dependency resolver, as PowerShell's `Import-Module` and plugin hosts do.
 
-Only 64-bit Windows needs the override. The `lib/` (`nuint`) fallback is correct for every other RID
-by construction: the wide build is pointer-width, and C's `unsigned long` equals pointer width on
-every target *except* LLP64. So `lib/` is already right for Unix LP64 (8 == 8) and for all 32-bit
-targets including `win-x86` (4 == 4).
+## Up to 1.6.0: two builds of one assembly
 
-## Compile-time vs. runtime
+Up to version 1.6.0 the storage was a `uint` or an `nuint` chosen at compile time, so the package
+shipped two builds of the same assembly: the `nuint` build in `lib/net10.0`, and a `uint` build in
+`runtimes/win-x64/lib/net10.0` and `runtimes/win-arm64/lib/net10.0`, which the RID graph selected on
+64-bit Windows. A host that does not resolve RID-specific assets loaded the `lib/net10.0` build there,
+and so an 8-byte `NativeCULong` where C's `unsigned long` is 4 bytes. Basing the storage on `CULong`
+removed both the second build and that failure.
 
-> [!IMPORTANT]
-> There is a single compile-time reference (`lib/net10.0`, the `nuint` build), so on 64-bit Windows
-> you **compile** against an 8-byte `NativeCULong` but **run** against the 4-byte build.
+If you publish ReadyToRun images of code that embeds `NativeCULong`, rebuild them against the new
+version, as for any upgrade of a dependency whose types your precompiled code lays out.
 
-This is sound because the layout of a sequential/blittable struct is resolved by the runtime at
-type-load — and by ILC at NativeAOT publish, which is RID-specific — and is **never** baked in at C#
-compile time. So `sizeof`, `Marshal.SizeOf`, `Unsafe.SizeOf`, and any struct embedding
-`NativeCULong` all reflect the *loaded* (per-RID) build, not the reference assembly.
+## Compile time and run time
 
-The one thing this scheme cannot support is a compile-time constant whose value depends on the
-storage width, because `const` values *are* inlined from the reference assembly and would therefore
-be wrong on Windows. Accordingly, `NativeCULong` exposes none.
+The width of `NativeCULong` is never known when a consumer compiles: it is resolved by the runtime
+when the type is loaded, and by ILC at a NativeAOT publish, which is RID-specific. So `sizeof`,
+`Marshal.SizeOf`, `Unsafe.SizeOf`, and any struct embedding `NativeCULong` all reflect the platform
+the code runs on.
+
+The one thing this cannot support is a compile-time constant whose value depends on the storage
+width, because a `const` is inlined into the consumer when it compiles, on whatever OS it is built on.
+Accordingly, `NativeCULong` exposes none.
