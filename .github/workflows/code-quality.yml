@@ -1,7 +1,8 @@
 name: code-quality
 
-# CI-based SonarCloud analysis + Codecov coverage upload, sharing a single build and
-# wide/narrow test pass. The SonarCloud half REPLACES SonarCloud's Automatic Analysis:
+# CI-based SonarCloud analysis + Codecov coverage upload. The Linux sonar job builds, tests and
+# analyses; the windows-coverage job runs the tests on Windows too, where NativeCULong takes the
+# 32-bit side of its width branches, and the sonar job imports that coverage as well. The SonarCloud half REPLACES SonarCloud's Automatic Analysis:
 # disable it under Project > Administration > Analysis Method, or this scan is
 # rejected (the two modes are mutually exclusive). Unlike Automatic Analysis,
 # the SonarScanner for .NET sees the MSBuild graph and imports test coverage.
@@ -16,8 +17,46 @@ permissions:
   contents: read
 
 jobs:
+  # NativeCULong branches on the width of C's unsigned long, which is the host's: 64-bit on Linux,
+  # 32-bit on Windows. The sonar job runs on Linux, so on its own it would report every 32-bit side
+  # as uncovered. This job runs the same tests with coverage on Windows, where those sides run, and
+  # hands the reports to the sonar job.
+  windows-coverage:
+    name: windows-coverage
+    if: github.actor != 'dependabot[bot]'  # as for sonar below, which is the only consumer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json # exact SDK: the lock files record its ILLink.Tasks (see the library's .csproj)
+
+      - name: Restore
+        run: dotnet restore KerckhoffsLabs.sln --locked-mode
+
+      - name: Build
+        run: dotnet build KerckhoffsLabs.sln --no-restore -c Release -p:UseMicrosoftTestingPlatformRunner=true
+
+      - name: Test with coverage
+        run: >
+          dotnet test --solution KerckhoffsLabs.sln --no-build -c Release
+          --results-directory ./coverage --output Detailed
+          -- --coverlet --coverlet-output-format opencover --coverlet-output-format cobertura
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-coverage
+          path: |
+            ./coverage/**/coverage.opencover.*.xml
+            ./coverage/**/coverage.cobertura.*.xml
+          if-no-files-found: error
+          retention-days: 1
+
   sonar:
     name: sonar
+    needs: windows-coverage
     # Not for runs Dependabot triggers: they get Dependabot secrets, not these, so SONAR_TOKEN and
     # CODECOV_TOKEN would be empty and the scan would fail. Keyed on who triggered the run, not who
     # opened the pull request: a maintainer's push to a Dependabot branch has the secrets and is
@@ -100,22 +139,14 @@ jobs:
       - name: Build
         run: dotnet build KerckhoffsLabs.sln --no-restore -c Release -p:UseMicrosoftTestingPlatformRunner=true
 
-      # Cover both NativeCULong layouts so Sonar sees the #if WINDOWS branch too: the
-      # wide (nuint) build reuses the Build above; the narrow (uint) build is selected
-      # by $(NativeCULongNarrow) and rebuilt here. Each run emits BOTH coverage formats
-      # in a single pass — OpenCover (Sonar's first-class .NET format, imported by the
-      # begin-step glob) and Cobertura (uploaded to Codecov below) — so the test suite
-      # is built and executed once instead of duplicated across a separate workflow.
-      - name: Test with coverage (wide / nuint)
+      # The run emits BOTH coverage formats in a single pass — OpenCover (Sonar's first-class
+      # .NET format, imported by the begin-step glob) and Cobertura (uploaded to Codecov below) —
+      # so the test suite is built and executed once instead of duplicated across a separate
+      # workflow. This job runs on Linux, so it covers the 64-bit side of NativeCULong's width
+      # branches; the 32-bit side comes from the windows-coverage job, imported below.
+      - name: Test with coverage
         run: >
           dotnet test --solution KerckhoffsLabs.sln --no-build -c Release
-          --results-directory ./coverage --output Detailed
-          -- --coverlet --coverlet-output-format opencover --coverlet-output-format cobertura
-
-      - name: Test with coverage (narrow / uint)
-        run: >
-          dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release -p:NativeCULongNarrow=true
-          -p:UseMicrosoftTestingPlatformRunner=true
           --results-directory ./coverage --output Detailed
           -- --coverlet --coverlet-output-format opencover --coverlet-output-format cobertura
 
@@ -128,6 +159,53 @@ jobs:
         uses: codecov/codecov-action@v7.1.1
         with:
           files: ./coverage/**/coverage.cobertura.*.xml
+          fail_ci_if_error: true
+          verbose: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+      # After the Linux upload above, so that its coverage/** glob does not take these reports too.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-coverage
+          path: ./coverage/windows
+
+      # Sonar matches a report's files to the analysed sources by path, and silently drops those it
+      # cannot match. The Windows reports name each file by its Windows path (D:\a\<repo>\<repo>\src\...),
+      # so rewrite every OpenCover fullPath to the same file under this checkout, and fail if one
+      # does not exist here or if NativeCULong.cs is missing, rather than import nothing.
+      - name: Map the Windows coverage to this checkout
+        shell: pwsh
+        run: |
+          $reports = @(Get-ChildItem ./coverage/windows -Recurse -Filter 'coverage.opencover.*.xml')
+          if ($reports.Count -eq 0) { throw 'no Windows OpenCover report' }
+          $workspace = $env:GITHUB_WORKSPACE.TrimEnd('/')
+          foreach ($report in $reports) {
+            [xml]$xml = Get-Content -Raw $report.FullName
+            $files = @($xml.SelectNodes('//File'))
+            foreach ($file in $files) {
+              $windowsPath = $file.GetAttribute('fullPath')
+              $match = [regex]::Match($windowsPath, '^[A-Za-z]:\\(?:[^\\]+\\){3}(.+)$')
+              if (-not $match.Success) { throw "unexpected path in $($report.Name): $windowsPath" }
+              $mapped = "$workspace/" + ($match.Groups[1].Value -replace '\\', '/')
+              if (-not (Test-Path -LiteralPath $mapped -PathType Leaf)) { throw "$windowsPath maps to $mapped, which does not exist" }
+              $file.SetAttribute('fullPath', $mapped)
+              Write-Output "$windowsPath -> $mapped"
+            }
+            if (-not ($files | Where-Object { $_.GetAttribute('fullPath') -like '*/src/KerckhoffsLabs.Runtime.InteropServices/NativeCULong.cs' })) {
+              throw "$($report.Name) has no coverage for NativeCULong.cs"
+            }
+            $xml.Save($report.FullName)
+          }
+
+      # The same Windows run's Cobertura report, flagged so Codecov keeps it apart from the Linux
+      # upload above. Codecov maps the paths itself, against the repository's file list.
+      - name: Upload Windows coverage
+        if: github.event_name == 'push'
+        uses: codecov/codecov-action@v7.1.1
+        with:
+          files: ./coverage/windows/**/coverage.cobertura.*.xml
+          flags: windows
           fail_ci_if_error: true
           verbose: true
         env:

@@ -55,14 +55,11 @@ jobs:
       - name: Restore
         run: dotnet restore KerckhoffsLabs.sln --locked-mode
 
-      # The library is single-target net10.0; the WINDOWS storage build is selected by
-      # $(NativeCULongNarrow), not a TFM. Run the suite in both modes so each NativeCULong
-      # layout (nuint and uint) is exercised regardless of host OS.
-      - name: Test (wide / nuint)
+      # One build of the library serves both NativeCULong widths: its storage is CoreLib's CULong, so
+      # the width is the host's. The Windows legs (x64, arm64 and x86) exercise the 32-bit side and
+      # the Unix legs the 64-bit side, and the width tests expect the host's answer on each.
+      - name: Test
         run: dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release --output Detailed
-
-      - name: Test (narrow / uint)
-        run: dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release -p:NativeCULongNarrow=true --output Detailed
 
   integration:
     name: integration-${{ matrix.os }}
@@ -70,10 +67,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # win-arm64 is not vanity coverage: the package ships a runtimes/win-arm64 narrow asset that
-        # nothing else in CI ever loads. The Unix arm64 legs (macos-latest is Apple Silicon) are
-        # LP64 like linux-x64 and so expect the same widths, but are different ABIs and codegen
-        # paths, and macOS is a third OS resolving the lib/net10.0 fallback.
+        # win-arm64 is not vanity coverage: it is the other LLP64 target, where the one lib/net10.0
+        # build must take its 32-bit side on the JIT and under ILC. The Unix arm64 legs (macos-latest
+        # is Apple Silicon) are LP64 like linux-x64 and so expect the same widths, but are different
+        # ABIs and codegen paths, and macOS is a third OS.
         # NOTE: 32-bit Unix (ILP32) remains unexercised — .NET has no linux-x86 runtime at all, and
         # the one ILP32 target it does support (linux-arm / Arm32) has no hosted runner.
         os: [macos-latest, ubuntu-24.04-arm, ubuntu-latest, windows-11-arm, windows-latest]
@@ -116,17 +113,47 @@ jobs:
           dotnet publish -c Release -r "$rid" -p:PublishAot=true -o aotout
           if [ "$RUNNER_OS" = "Windows" ]; then ./aotout/Integration.exe; else ./aotout/Integration; fi
 
-      # The only leg that covers the "Windows 32-bit -> lib/net10.0" row of the RID table: win-x86
-      # must resolve the WIDE (nuint) asset, not the narrow win-x64 one, because in a 32-bit process
-      # nuint is already 4 bytes — the correct unsigned long width. Getting the narrow asset here
-      # would be equally correct by luck; getting a 64-bit-wide one would be a real bug.
+      # The package must ship one IL build and nothing per RID: a runtimes/ asset would again be
+      # loaded only by hosts that resolve the RID graph.
+      #
+      # Then the hosts the per-RID layout failed: PowerShell's Import-Module and plugin hosts load the
+      # DLL from a folder into an AssemblyLoadContext with no dependency resolver, so no RID graph and
+      # no .deps.json are involved. Up to 1.6.0 that gave 64-bit Windows the 8-byte lib/net10.0 build.
+      # The packaged DLL, copied into a bare folder as a module would carry it, must load at the
+      # width of C's unsigned long. JIT only: NativeAOT cannot load assemblies at run time.
+      #
+      # pwsh, for its zip support: every hosted runner has it, Windows included.
+      - name: package layout + load from a folder into a resolver-less AssemblyLoadContext
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem tests/feed | Where-Object { $_.Extension -eq '.nupkg' } | Select-Object -First 1
+          $module = New-Item -ItemType Directory -Force tests/module
+          $dll = Join-Path $module.FullName 'KerckhoffsLabs.Runtime.InteropServices.dll'
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try {
+            $entries = $zip.Entries | ForEach-Object FullName
+            $entries
+            $stray = @($entries | Where-Object { $_ -match '\.(dll|pdb)$' -and -not $_.StartsWith('lib/net10.0/') })
+            if ($stray.Count -gt 0) { throw "the package carries an assembly outside lib/net10.0: $stray" }
+            $entry = $zip.GetEntry('lib/net10.0/KerckhoffsLabs.Runtime.InteropServices.dll')
+            if ($null -eq $entry) { throw 'the package has no lib/net10.0/KerckhoffsLabs.Runtime.InteropServices.dll' }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dll, $true)
+          }
+          finally {
+            $zip.Dispose()
+          }
+          dotnet run --project tests/LoadContext -c Release -- $dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The only leg that consumes the package in a 32-bit process: on win-x86, NativeCULong must be
+      # 4 bytes, from the x86 CoreLib's CULong.
       #
       # It has to be a self-contained publish: GitHub has no 32-bit runner (so the app must carry
       # its own x86 runtime and run under WOW64 on the x64 one), and NativeAOT is JIT-only here
       # because ILC has no x86 target.
       #
       # Pinned to the x64 Windows runner. Windows-on-ARM can emulate x86, so this would likely also
-      # pass on windows-11-arm, but it would be measuring the emulator rather than the RID graph.
+      # pass on windows-11-arm, but it would be measuring the emulator.
       - name: consume (win-x86, 32-bit)
         if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: bash

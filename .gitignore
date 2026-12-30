@@ -43,5 +43,6 @@ appsettings.Development.local.json
 
 # Integration test build artifacts
 tests/feed/
+tests/module/
 tests/**/aotout/
 tests/**/x86out/
