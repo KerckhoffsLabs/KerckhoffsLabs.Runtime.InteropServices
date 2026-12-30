@@ -7,7 +7,8 @@
 // parameters, so the interfaces' default implementations are covered too. On a failure FsCheck shrinks
 // the input and reports the seed that replays it ([Property(Replay = "...")]).
 //
-// The suite runs once per storage width (see the NativeCULongNarrow switch in the .csproj).
+// The storage width is the host's (32-bit on Windows and 32-bit targets, 64-bit on 64-bit Unix), so
+// CI covers both widths across its Windows and Unix legs.
 
 using System.Buffers.Binary;
 using System.Globalization;
@@ -112,11 +113,7 @@ public static class NativeCULongArbitraries
     /// <summary>Built through the constructor, the most direct way to set the storage, so that no
     /// conversion under test is involved.</summary>
     internal static NativeCULong Subject(ulong bits) =>
-#if WINDOWS
-        new(unchecked((uint)bits));
-#else
-        new(unchecked((nuint)bits));
-#endif
+        Has32BitStorage ? new(unchecked((uint)bits)) : new(unchecked((nuint)bits));
 }
 
 [Properties(Arbitrary = new[] { typeof(NativeCULongArbitraries) }, MaxTest = 1_000)]
@@ -130,17 +127,12 @@ public sealed class NativeCULongPropertyTests
     // Interop: the type's purpose is to stand for C's unsigned long, as CULong does.
     //
 
-    // The narrow build's storage is 32-bit on a 64-bit Unix process too, where CULong is 64-bit, so the
-    // two are compared only where their widths are meant to agree.
-    private static bool CULongHasStorageWidth => Marshal.SizeOf<CULong>() * 8 == Width;
-
     [Property]
     public void Layout_IsCULongs(NativeCULong x)
     {
         Assert.Equal(Width / 8, Unsafe.SizeOf<NativeCULong>());
         Assert.Equal(Width / 8, Marshal.SizeOf<NativeCULong>());
-        if (!CULongHasStorageWidth)
-            return;
+        Assert.Equal(Unsafe.SizeOf<CULong>(), Unsafe.SizeOf<NativeCULong>());
 
         Assert.Equal(x.Value, Unsafe.As<NativeCULong, CULong>(ref x).Value);
         CULong c = new(x.Value);
@@ -165,11 +157,8 @@ public sealed class NativeCULongPropertyTests
             Assert.Equal(x.Value, Width == 32
                 ? (nuint)unchecked((uint)Marshal.ReadInt32(native, offset))
                 : unchecked((nuint)Marshal.ReadInt64(native, offset)));
-            if (CULongHasStorageWidth)
-            {
-                Assert.Equal(Marshal.SizeOf<WithTagCULong>(), Marshal.SizeOf<WithTag>());
-                Assert.Equal(Marshal.OffsetOf<WithTagCULong>(nameof(WithTagCULong.Value)), Marshal.OffsetOf<WithTag>(nameof(WithTag.Value)));
-            }
+            Assert.Equal(Marshal.SizeOf<WithTagCULong>(), Marshal.SizeOf<WithTag>());
+            Assert.Equal(Marshal.OffsetOf<WithTagCULong>(nameof(WithTagCULong.Value)), Marshal.OffsetOf<WithTag>(nameof(WithTag.Value)));
         }
         finally
         {

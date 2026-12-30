@@ -1,7 +1,7 @@
 name: code-quality
 
 # CI-based SonarCloud analysis + Codecov coverage upload, sharing a single build and
-# wide/narrow test pass. The SonarCloud half REPLACES SonarCloud's Automatic Analysis:
+# test pass. The SonarCloud half REPLACES SonarCloud's Automatic Analysis:
 # disable it under Project > Administration > Analysis Method, or this scan is
 # rejected (the two modes are mutually exclusive). Unlike Automatic Analysis,
 # the SonarScanner for .NET sees the MSBuild graph and imports test coverage.
@@ -100,22 +100,14 @@ jobs:
       - name: Build
         run: dotnet build KerckhoffsLabs.sln --no-restore -c Release -p:UseMicrosoftTestingPlatformRunner=true
 
-      # Cover both NativeCULong layouts so Sonar sees the #if WINDOWS branch too: the
-      # wide (nuint) build reuses the Build above; the narrow (uint) build is selected
-      # by $(NativeCULongNarrow) and rebuilt here. Each run emits BOTH coverage formats
-      # in a single pass — OpenCover (Sonar's first-class .NET format, imported by the
-      # begin-step glob) and Cobertura (uploaded to Codecov below) — so the test suite
-      # is built and executed once instead of duplicated across a separate workflow.
-      - name: Test with coverage (wide / nuint)
+      # The run emits BOTH coverage formats in a single pass — OpenCover (Sonar's first-class
+      # .NET format, imported by the begin-step glob) and Cobertura (uploaded to Codecov below) —
+      # so the test suite is built and executed once instead of duplicated across a separate
+      # workflow. This job runs on Linux, so it covers the 64-bit side of NativeCULong's width
+      # branches; the 32-bit side runs on CI's Windows legs, which collect no coverage.
+      - name: Test with coverage
         run: >
           dotnet test --solution KerckhoffsLabs.sln --no-build -c Release
-          --results-directory ./coverage --output Detailed
-          -- --coverlet --coverlet-output-format opencover --coverlet-output-format cobertura
-
-      - name: Test with coverage (narrow / uint)
-        run: >
-          dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release -p:NativeCULongNarrow=true
-          -p:UseMicrosoftTestingPlatformRunner=true
           --results-directory ./coverage --output Detailed
           -- --coverlet --coverlet-output-format opencover --coverlet-output-format cobertura
 

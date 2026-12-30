@@ -23,14 +23,12 @@ public partial class NativeCULongTests
         {
             Assert.Equal(new NativeCULong(0x00000000), AdditionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Addition(new NativeCULong(0xFFFFFFFF), new NativeCULong(1)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literal; gated at runtime by Has32BitStorage
             Assert.Equal(new NativeCULong((nuint)0x0000000100000000UL), AdditionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Addition(new NativeCULong(0xFFFFFFFF), new NativeCULong(1)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -87,7 +85,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), BinaryIntegerHelper<NativeCULong>.LeadingZeroCount(new NativeCULong(0x80000000)));
             Assert.Equal(new NativeCULong(0x00000000), BinaryIntegerHelper<NativeCULong>.LeadingZeroCount(new NativeCULong(0xFFFFFFFF)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -102,7 +99,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), BinaryIntegerHelper<NativeCULong>.LeadingZeroCount(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -114,7 +110,6 @@ public partial class NativeCULongTests
         Assert.Equal(new NativeCULong(0x00000001), BinaryIntegerHelper<NativeCULong>.PopCount(new NativeCULong(0x80000000)));
         Assert.Equal(new NativeCULong(0x00000020), BinaryIntegerHelper<NativeCULong>.PopCount(new NativeCULong(0xFFFFFFFF)));
 
-#if !WINDOWS
         if (Has64BitStorage)
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has64BitStorage
@@ -123,7 +118,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000040), BinaryIntegerHelper<NativeCULong>.PopCount(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -138,7 +132,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000001), BinaryIntegerHelper<NativeCULong>.RotateLeft(new NativeCULong(0x80000000), 1));
             Assert.Equal(new NativeCULong(0xFFFFFFFF), BinaryIntegerHelper<NativeCULong>.RotateLeft(new NativeCULong(0xFFFFFFFF), 1));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -151,7 +144,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL), BinaryIntegerHelper<NativeCULong>.RotateLeft(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL), 1));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -166,7 +158,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x40000000), BinaryIntegerHelper<NativeCULong>.RotateRight(new NativeCULong(0x80000000), 1));
             Assert.Equal(new NativeCULong(0xFFFFFFFF), BinaryIntegerHelper<NativeCULong>.RotateRight(new NativeCULong(0xFFFFFFFF), 1));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -176,7 +167,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong((nuint)0x4000_0000_0000_0000UL), BinaryIntegerHelper<NativeCULong>.RotateRight(new NativeCULong((nuint)0x8000_0000_0000_0000UL), 1));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -190,7 +180,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x0000001F), BinaryIntegerHelper<NativeCULong>.TrailingZeroCount(new NativeCULong(0x80000000)));
             Assert.Equal(new NativeCULong(0x00000000), BinaryIntegerHelper<NativeCULong>.TrailingZeroCount(new NativeCULong(0xFFFFFFFF)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -205,7 +194,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), BinaryIntegerHelper<NativeCULong>.TrailingZeroCount(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -254,7 +242,6 @@ public partial class NativeCULongTests
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadBigEndian([0xFF, 0xFF, 0xFF, 0xFF], isUnsigned: true, out result));
             Assert.Equal(new NativeCULong(0xFFFFFFFF), result);
         }
-#if !WINDOWS
         else
         {
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadBigEndian([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], isUnsigned: true, out NativeCULong result));
@@ -272,7 +259,6 @@ public partial class NativeCULongTests
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadBigEndian([0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF], isUnsigned: true, out result));
             Assert.Equal(new NativeCULong((nuint)0x00000000FFFFFFFFUL), result);
         }
-#endif
     }
 
     [Fact]
@@ -295,7 +281,6 @@ public partial class NativeCULongTests
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadLittleEndian([0xFF, 0xFF, 0xFF, 0xFF], isUnsigned: true, out result));
             Assert.Equal(new NativeCULong(0xFFFFFFFF), result);
         }
-#if !WINDOWS
         else
         {
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadLittleEndian([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], isUnsigned: true, out NativeCULong result));
@@ -313,7 +298,6 @@ public partial class NativeCULongTests
             Assert.True(BinaryIntegerHelper<NativeCULong>.TryReadLittleEndian([0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00], isUnsigned: true, out result));
             Assert.Equal(new NativeCULong((nuint)0x00000000FFFFFFFFUL), result);
         }
-#endif
     }
 
     // The rest of the TryRead*Endian contract, as the BCL unsigned integers implement it: a shorter
@@ -458,7 +442,6 @@ public partial class NativeCULongTests
             Assert.Equal(4, bytesWritten);
             Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, destination.ToArray());
         }
-#if !WINDOWS
         else
         {
             Span<byte> destination = stackalloc byte[8];
@@ -483,7 +466,6 @@ public partial class NativeCULongTests
             Assert.Equal(8, bytesWritten);
             Assert.Equal(new byte[] { 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF }, destination.ToArray());
         }
-#endif
     }
 
     [Fact]
@@ -513,7 +495,6 @@ public partial class NativeCULongTests
             Assert.Equal(4, bytesWritten);
             Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, destination.ToArray());
         }
-#if !WINDOWS
         else
         {
             Span<byte> destination = stackalloc byte[8];
@@ -538,7 +519,6 @@ public partial class NativeCULongTests
             Assert.Equal(8, bytesWritten);
             Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 }, destination.ToArray());
         }
-#endif
     }
 
     //
@@ -589,7 +569,6 @@ public partial class NativeCULongTests
         Assert.Equal(new NativeCULong(0x0000001F), BinaryNumberHelper<NativeCULong>.Log2(new NativeCULong(0x80000000)));
         Assert.Equal(new NativeCULong(0x0000001F), BinaryNumberHelper<NativeCULong>.Log2(new NativeCULong(0xFFFFFFFF)));
 
-#if !WINDOWS
         if (Has64BitStorage)
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has64BitStorage
@@ -598,7 +577,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x0000003F), BinaryNumberHelper<NativeCULong>.Log2(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     //
@@ -647,7 +625,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x7FFFFFFF), BitwiseOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_OnesComplement(new NativeCULong(0x80000000)));
             Assert.Equal(new NativeCULong(0x00000000), BitwiseOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_OnesComplement(new NativeCULong(0xFFFFFFFF)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -660,7 +637,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), BitwiseOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_OnesComplement(new NativeCULong((nuint)0xFFFF_FFFF_FFFF_FFFFUL)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     //
@@ -807,14 +783,12 @@ public partial class NativeCULongTests
         {
             Assert.Equal(new NativeCULong(0x00000000), IncrementOperatorsHelper<NativeCULong>.op_Increment(new NativeCULong(0xFFFFFFFF)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literal; gated at runtime by Has32BitStorage
             Assert.Equal(new NativeCULong((nuint)0x0000000100000000UL), IncrementOperatorsHelper<NativeCULong>.op_Increment(new NativeCULong(0xFFFFFFFF)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -874,7 +848,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), MultiplyOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Multiply(new NativeCULong(0x80000000), new NativeCULong(2)));
             Assert.Equal(new NativeCULong(0xFFFFFFFE), MultiplyOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Multiply(new NativeCULong(0xFFFFFFFF), new NativeCULong(2)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -883,7 +856,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong((nuint)0x00000001FFFFFFFEUL), MultiplyOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Multiply(new NativeCULong(0xFFFFFFFF), new NativeCULong(2)));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -1184,7 +1156,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong(0x00000000), ShiftOperatorsHelper<NativeCULong, int, NativeCULong>.op_LeftShift(new NativeCULong(0x80000000), 1));
             Assert.Equal(new NativeCULong(0xFFFFFFFE), ShiftOperatorsHelper<NativeCULong, int, NativeCULong>.op_LeftShift(new NativeCULong(0xFFFFFFFF), 1));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literals; gated at runtime by Has32BitStorage
@@ -1193,7 +1164,6 @@ public partial class NativeCULongTests
             Assert.Equal(new NativeCULong((nuint)0x00000001FFFFFFFEUL), ShiftOperatorsHelper<NativeCULong, int, NativeCULong>.op_LeftShift(new NativeCULong(0xFFFFFFFF), 1));
 #pragma warning restore CS8778
         }
-#endif
     }
 
     [Fact]
@@ -1227,14 +1197,12 @@ public partial class NativeCULongTests
         {
             Assert.Equal(new NativeCULong(0xFFFFFFFF), SubtractionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Subtraction(new NativeCULong(0x00000000), new NativeCULong(1)));
         }
-#if !WINDOWS
         else
         {
 #pragma warning disable CS8778 // intentional 64-bit-storage literal; gated at runtime by Has32BitStorage
             Assert.Equal(new NativeCULong((nuint)0xFFFFFFFFFFFFFFFFUL), SubtractionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Subtraction(new NativeCULong(0x00000000), new NativeCULong(1)));
 #pragma warning restore CS8778
         }
-#endif
 
         Assert.Equal(new NativeCULong(0x00000000), SubtractionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Subtraction(new NativeCULong(0x00000001), new NativeCULong(1)));
         Assert.Equal(new NativeCULong(0x7FFFFFFE), SubtractionOperatorsHelper<NativeCULong, NativeCULong, NativeCULong>.op_Subtraction(new NativeCULong(0x7FFFFFFF), new NativeCULong(1)));

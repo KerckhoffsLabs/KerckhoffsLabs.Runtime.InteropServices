@@ -9,20 +9,15 @@ namespace KerckhoffsLabs.Runtime.InteropServices.Tests;
 /// </summary>
 internal static class PlatformLayout
 {
-    // NativeCULong's storage width is fixed at COMPILE time, not by the runtime OS: the
-    // WINDOWS symbol (defined by the net*-windows target framework) selects uint storage,
-    // every other target uses nuint. So the predicate must mirror the compilation the test
-    // assembly was built for — keying off OperatingSystem.IsWindows() at runtime would be
-    // wrong whenever the build OS and the target framework disagree.
+    // NativeCULong's storage is the BCL's CULong, whose width CoreLib fixes per OS, so the width is
+    // the host's: one build of the library and of these tests is 32-bit on Windows and 64-bit on
+    // 64-bit Unix. The predicate states the C ABI rule directly (unsigned long is 32-bit on Windows,
+    // LLP64, and on every 32-bit target, and pointer-width elsewhere) rather than asking CULong, so
+    // that the tests do not take the width from the implementation under test.
     //
     // Public because xUnit's [Fact(SkipUnless = ..., SkipType = typeof(PlatformLayout))] only
     // resolves public static bool properties (xUnit1054).
-    public static bool Has32BitStorage =>
-#if WINDOWS
-        true;
-#else
-        IntPtr.Size == 4;
-#endif
+    public static bool Has32BitStorage => OperatingSystem.IsWindows() || IntPtr.Size == 4;
     public static bool Has64BitStorage => !Has32BitStorage;
 
     public static bool NativeCULongConstructorCanOverflow => IntPtr.Size != 4 && Has32BitStorage;

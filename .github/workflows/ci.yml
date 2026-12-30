@@ -55,14 +55,11 @@ jobs:
       - name: Restore
         run: dotnet restore KerckhoffsLabs.sln --locked-mode
 
-      # The library is single-target net10.0; the WINDOWS storage build is selected by
-      # $(NativeCULongNarrow), not a TFM. Run the suite in both modes so each NativeCULong
-      # layout (nuint and uint) is exercised regardless of host OS.
-      - name: Test (wide / nuint)
+      # One build of the library serves both NativeCULong widths: its storage is CoreLib's CULong, so
+      # the width is the host's. The Windows legs (x64, arm64 and x86) exercise the 32-bit side and
+      # the Unix legs the 64-bit side, and the width tests expect the host's answer on each.
+      - name: Test
         run: dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release --output Detailed
-
-      - name: Test (narrow / uint)
-        run: dotnet test --solution KerckhoffsLabs.sln --no-restore -c Release -p:NativeCULongNarrow=true --output Detailed
 
   integration:
     name: integration-${{ matrix.os }}
@@ -70,10 +67,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # win-arm64 is not vanity coverage: the package ships a runtimes/win-arm64 narrow asset that
-        # nothing else in CI ever loads. The Unix arm64 legs (macos-latest is Apple Silicon) are
-        # LP64 like linux-x64 and so expect the same widths, but are different ABIs and codegen
-        # paths, and macOS is a third OS resolving the lib/net10.0 fallback.
+        # win-arm64 is not vanity coverage: it is the other LLP64 target, where the one lib/net10.0
+        # build must take its 32-bit side on the JIT and under ILC. The Unix arm64 legs (macos-latest
+        # is Apple Silicon) are LP64 like linux-x64 and so expect the same widths, but are different
+        # ABIs and codegen paths, and macOS is a third OS.
         # NOTE: 32-bit Unix (ILP32) remains unexercised — .NET has no linux-x86 runtime at all, and
         # the one ILP32 target it does support (linux-arm / Arm32) has no hosted runner.
         os: [macos-latest, ubuntu-24.04-arm, ubuntu-latest, windows-11-arm, windows-latest]

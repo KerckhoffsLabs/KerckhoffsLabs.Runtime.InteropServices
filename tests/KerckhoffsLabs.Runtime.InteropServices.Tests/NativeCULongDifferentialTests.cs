@@ -9,8 +9,8 @@
 // The oracle is uint/ulong rather than the storage type itself (uint or nuint) because much of
 // NativeCULong delegates to its storage type: comparing against that would only re-run the same code.
 //
-// The suite runs once per storage width (see the NativeCULongNarrow switch in the .csproj), and
-// Has32BitStorage picks the oracle to match.
+// The storage width is the host's (32-bit on Windows and 32-bit targets, 64-bit on 64-bit Unix), so
+// CI covers both widths across its Windows and Unix legs, and Has32BitStorage picks the oracle to match.
 
 using System.Globalization;
 using System.Numerics;
@@ -160,11 +160,7 @@ public sealed class NativeCULongDifferentialTests
     // Built through the constructor, the most direct way to set the storage, so that no conversion
     // under test is involved.
     private static NativeCULong Subject(ulong bits) =>
-#if WINDOWS
-        new(unchecked((uint)bits));
-#else
-        new(unchecked((nuint)bits));
-#endif
+        Has32BitStorage ? new(unchecked((uint)bits)) : new(unchecked((nuint)bits));
 
     // Only the exceptions an integer operation is documented to throw are outcomes to compare: overflow
     // and division by zero (ArithmeticException), unparsable text (FormatException), an invalid style,
